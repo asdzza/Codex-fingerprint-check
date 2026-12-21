@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Codex Fingerprint · 模型指纹路由核验面板</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --panel-2: #19223b;
+      --border: #263252;
+      --text: #e6ecf8;
+      --muted: #8ea0c2;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --alert: #ef4444;
+      --info: #38bdf8;
+      --accent: #6366f1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { margin: 0; font-size: 18px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+    .pill.ok { color: var(--ok); border-color: rgba(34,197,94,0.35); background: rgba(34,197,94,0.1); }
+    .pill.warn { color: var(--warn); border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.1); }
+    .pill.alert, .pill.critical { color: var(--alert); border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.14); }
+    .pill.info { color: var(--info); border-color: rgba(56,189,248,0.35); background: rgba(56,189,248,0.1); }
+    main { max-width: 1280px; margin: 20px auto; padding: 0 20px 40px; display: grid; gap: 20px; }
+    .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card-header h2 { margin: 0; font-size: 15px; }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.92; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .bar-wrap { width: 120px; height: 7px; background: var(--panel-2); border-radius: 99px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 99px; }
+    .record {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .record-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .backend-box {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(11,16,32,0.55);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    input, select, textarea {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    textarea { width: 100%; min-height: 92px; font-family: ui-monospace, monospace; font-size: 12px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    #toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--panel-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      display: none;
+      max-width: 420px;
+      z-index: 99;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Codex Fingerprint</h1>
+      <span class="pill ok">零 Hook · 零阻塞 · 内存临时分叉</span>
+      <span id="sseBadge" class="pill info">实时连接中...</span>
+    </div>
+    <div class="row">
+      <button class="secondary" onclick="refreshAll()">刷新状态</button>
+      <button onclick="syncBackends()">同步远程指纹库</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="alertsSection" class="card" style="display:none; border-color: rgba(239,68,68,0.5);">
+      <div class="card-header">
+        <h2 style="color: var(--alert);">路由异常告警</h2>
+      </div>
+      <div id="alertsList"></div>
+    </div>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-header">
+          <h2>Codex 会话列表（只读发现，不干扰运行）</h2>
+          <div class="row">
+            <select id="probeSamples">
+              <option value="1">1 样本（快）</option>
+              <option value="2" selected>2 样本（推荐）</option>
+              <option value="3">3 样本（高精）</option>
+            </select>
+            <button class="secondary" onclick="runFreshProbe()">独立新会话核验</button>
+          </div>
+        </div>
+        <div id="sessionsWrap" class="muted">加载中...</div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>外部指纹仓库后端</h2>
+        </div>
+        <div id="backendsWrap" class="muted">加载中...</div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>指纹核验历史记录</h2>
+        <span id="progressText" class="muted"></span>
+      </div>
+      <div id="historyWrap" class="muted">暂无记录</div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>离线文本比对器</h2>
+        <span class="muted">粘贴任意模型的 1..355 随机整数数组输出，直接调用所有可用后端比对</span>
+      </div>
+      <div class="row" style="margin-bottom: 10px;">
+        <input id="offlineDeclared" placeholder="声明模型（可选，如 gpt-6.2-astra）" style="width: 260px;" />
+        <button onclick="runOfflineAnalyze()">立即比对</button>
+      </div>
+      <textarea id="offlineText" placeholder="[42, 187, 93, 214, ...]"></textarea>
+      <div id="offlineResult" style="margin-top: 12px;"></div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function toast(msg, ms = 4000) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.style.display = 'none'; }, ms);
+    }
+    function verdictPill(verdict, severity) {
+      const cls = severity === 'ok' ? 'ok' : (severity === 'critical' || severity === 'alert') ? 'alert' : severity === 'warn' ? 'warn' : 'info';
+      return `<span class="pill ${cls}">${esc(verdict)}</span>`;
+    }
+    function fmtTime(ts) {
+      if (!ts) return '-';
+      const d = typeof ts === 'number' ? new Date(ts * 1000) : new Date(ts);
+      return d.toLocaleString();
+    }
+
+    async function loadStatus() {
+      const data = await fetch('/api/status').then((r) => r.json());
+      const wrap = document.getElementById('backendsWrap');
+      wrap.innerHTML = (data.backends || []).map((b) => `
+        <div class="backend-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>${esc(b.name)}</strong>
+            <span class="pill ${b.available ? 'ok' : 'warn'}">${b.available ? '可用' : '未就绪'}</span>
+          </div>
+          <div class="muted" style="margin-top:4px;">
+            ${b.available
+              ? `来源: <span class="mono">${esc(b.source || b.repo)}</span> · 收录模型: ${esc(b.modelCount ?? '远程库')}${b.builtAt ? ` · 构建: ${esc(b.builtAt.slice(0, 10))}` : ''}`
+              : esc(b.reason || '未启用')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function loadSessions() {
+      const data = await fetch('/api/sessions').then((r) => r.json());
+      const wrap = document.getElementById('sessionsWrap');
+      if (!data.ok) {
+        wrap.innerHTML = `<div class="muted">读取 Codex 会话失败: ${esc(data.error)}</div>`;
+        return;
+      }
+      const rows = (data.sessions || []).map((s) => `
+        <tr>
+          <td>
+            <div><strong>${esc(s.name || '未命名会话')}</strong></div>
+            <div class="mono muted">${esc(s.id.slice(0, 14))}… · ${esc(s.cwd || '')}</div>
+          </td>
+          <td class="mono">${esc(s.model || '-')}<div class="muted">${esc(s.reasoningEffort || '')}</div></td>
+          <td class="muted">${esc(fmtTime(s.updatedAt))}</td>
+          <td><button onclick="runForkProbe('${esc(s.id)}')">内存 Fork 核验</button></td>
+        </tr>
+      `).join('');
+      wrap.innerHTML = `
+        <div class="muted" style="margin-bottom:8px;">默认配置模型: <span class="mono">${esc(data.defaultConfig?.model || '-')}</span> (${esc(data.defaultConfig?.reasoningEffort || '-')})</div>
+        <table>
+          <thead><tr><th>会话 / 工作目录</th><th>声明模型</th><th>最近活跃</th><th>操作</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="4" class="muted">暂无持久化会话</td></tr>'}</tbody>
+        </table>
+      `;
+    }
+
+    function renderRecord(rec) {
+      const backendsHtml = (rec.perBackend || []).map((b) => {
+        const cands = (b.candidates || []).slice(0, 3).map((c) => {
+          const pct = Math.max(0, Math.min(100, (c.probability || 0) * 100));
+          return `<div class="mono" style="margin-top:3px;">
+            <span class="bar-wrap"><span class="bar-fill" style="width:${pct.toFixed(1)}%"></span></span>
+            ${esc(c.model)} (${pct.toFixed(1)}%)
+          </div>`;
+        }).join('');
+        return `<div class="backend-box">
+          <div style="display:flex;justify-content:space-between;">
+            <strong>${esc(b.backendName)}</strong>
+            <span class="mono">${esc(b.status)} · p(U)=${((b.unknownProbability || 0) * 100).toFixed(1)}%</span>
+          </div>
+          <div class="muted" style="margin-top:3px;">${esc(b.note)}</div>
+          ${cands}
+        </div>`;
+      }).join('');
+
+      const t = rec.telemetry || {};
+      return `<div class="record">
+        <div class="record-top">
+          <div class="row">
+            ${verdictPill(rec.verdict, rec.severity)}
+            <strong>声明: <span class="mono">${esc(rec.declaredModel || '-')}</span></strong>
+            <span class="muted">预测: <span class="mono">${esc(rec.predictedModel || '-')}</span></span>
+            <span class="pill">${esc(rec.effectiveMode || '-')}</span>
+          </div>
+          <span class="muted">${esc(fmtTime(rec.timestamp))}</span>
+        </div>
+        <div style="font-size:13px;">${esc(rec.summary)}</div>
+        ${rec.recommendation ? `<div class="muted" style="margin-top:4px;">建议: ${esc(rec.recommendation)}</div>` : ''}
+        <div class="muted mono" style="margin-top:6px;">
+          样本数: ${esc(t.sampleCount ?? 0)} · 平均耗时: ${t.avgDurationMs != null ? t.avgDurationMs + 'ms' : '-'} · TTFT: ${t.avgTtftMs != null ? t.avgTtftMs + 'ms' : '-'} · 缓存命中率: ${t.cacheHitRate != null ? (t.cacheHitRate * 100).toFixed(0) + '%' : '-'}
+        </div>
+        ${backendsHtml}
+      </div>`;
+    }
+
+    async function loadHistory() {
+      const data = await fetch('/api/history?limit=25').then((r) => r.json());
+      const wrap = document.getElementById('historyWrap');
+      wrap.innerHTML = (data.items || []).length
+        ? data.items.map(renderRecord).join('')
+        : '<div class="muted">暂无核验记录。点击上方会话的「内存 Fork 核验」或「独立新会话核验」开始。</div>';
+    }
+
+    async function loadAlerts() {
+      const data = await fetch('/api/alerts').then((r) => r.json());
+      const unacked = (data.alerts || []).filter((a) => !a.acknowledged);
+      const sec = document.getElementById('alertsSection');
+      const list = document.getElementById('alertsList');
+      if (!unacked.length) {
+        sec.style.display = 'none';
+        return;
+      }
+      sec.style.display = 'block';
+      list.innerHTML = unacked.map((a) => `
+        <div class="record" style="border-color: rgba(239,68,68,0.45);">
+          <div class="record-top">
+            <strong>声明 ${esc(a.declaredModel)} → 实际疑似 ${esc(a.predictedModel)} (${((a.confidence || 0) * 100).toFixed(1)}%)</strong>
+            <button class="secondary" onclick="ackAlert('${esc(a.id)}')">确认已知晓</button>
+          </div>
+          <div class="muted">${esc(a.summary)} · ${esc(fmtTime(a.timestamp))}</div>
+        </div>
+      `).join('');
+    }
+
+    async function ackAlert(id) {
+      await fetch(`/api/alerts/${encodeURIComponent(id)}/ack`, { method: 'POST' });
+      loadAlerts();
+    }
+
+    async function runForkProbe(threadId) {
+      const samples = Number(document.getElementById('probeSamples').value || 2);
+      toast(`正在对会话 ${threadId.slice(0, 10)}… 发起非侵入式内存 Fork 核验（${samples} 样本）...`);
+      const res = await fetch('/api/probe', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'fork', threadId, samples }),
+      }).then((r) => r.json());
+      if (!res.ok) toast(`核验失败: ${res.error}`, 6000);
+      else toast(`核验完成: ${res.record.verdict} (${res.record.predictedModel || '-'})`, 6000);
+      refreshAll();
+    }
+
+    async function runFreshProbe() {
+      const samples = Number(document.getElementById('probeSamples').value || 2);
+      toast(`正在发起独立临时会话核验（${samples} 样本）...`);
+      const res = await fetch('/api/probe', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'fresh', samples }),
+      }).then((r) => r.json());
+      if (!res.ok) toast(`核验失败: ${res.error}`, 6000);
+      else toast(`核验完成: ${res.record.verdict}`, 6000);
+      refreshAll();
+    }
+
+    async function syncBackends() {
+      toast('正在从远程指纹仓库同步...');
+      const res = await fetch('/api/backends/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => r.json());
+      if (!res.ok) toast(`同步失败: ${res.error}`, 6000);
+      else toast('指纹库同步完成');
+      loadStatus();
+    }
+
+    async function runOfflineAnalyze() {
+      const text = document.getElementById('offlineText').value.trim();
+      const declaredModel = document.getElementById('offlineDeclared').value.trim() || null;
+      if (!text) return toast('请先粘贴随机整数输出');
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text, declaredModel }),
+      }).then((r) => r.json());
+      const out = document.getElementById('offlineResult');
+      if (!res.ok) {
+        out.innerHTML = `<div class="muted" style="color:var(--alert)">错误: ${esc(res.error)}</div>`;
+        return;
+      }
+      const c = res.comparison;
+      out.innerHTML = renderRecord({
+        timestamp: new Date().toISOString(),
+        effectiveMode: 'offline',
+        declaredModel: c.declaredModel,
+        verdict: c.verdict,
+        severity: c.severity,
+        predictedModel: c.predictedModel,
+        summary: c.summary,
+        recommendation: c.recommendation,
+        telemetry: c.telemetry,
+        perBackend: (c.perBackend || []).map((b) => ({
+          ...b,
+          candidates: b.analysis?.candidates || [],
+        })),
+      });
+    }
+
+    function connectSSE() {
+      const badge = document.getElementById('sseBadge');
+      const es = new EventSource('/api/events');
+      es.addEventListener('ready', () => { badge.textContent = 'SSE 实时在线'; badge.className = 'pill ok'; });
+      es.addEventListener('record', () => { loadHistory(); loadAlerts(); });
+      es.addEventListener('alert', () => { loadAlerts(); });
+      es.addEventListener('probe_progress', (ev) => {
+        const d = JSON.parse(ev.data);
+        document.getElementById('progressText').textContent = `探针进度: ${d.stage} (${d.index || ''}/${d.total || ''})`;
+      });
+      es.addEventListener('probe_finished', () => {
+        document.getElementById('progressText').textContent = '';
+      });
+      es.onerror = () => { badge.textContent = '重连中...'; badge.className = 'pill warn'; };
+    }
+
+    async function refreshAll() {
+      await Promise.all([loadStatus(), loadSessions(), loadHistory(), loadAlerts()]);
+    }
+
+    connectSSE();
+    refreshAll();
+  </script>
+</body>
+</html>

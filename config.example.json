@@ -1,0 +1,34 @@
+{
+  "codexPath": null,
+  "defaultSamples": 3,
+  "sampleCounts": [300, 311, 296],
+  "defaultLanguages": ["en", "zh"],
+  "operatingPoint": "default",
+  "probeTimeoutSeconds": 180,
+  "confirmRetries": 1,
+  "watchIntervalSeconds": 60,
+  "watchMinGapSeconds": 300,
+  "dashboardHost": "127.0.0.1",
+  "dashboardPort": 4789,
+  "backends": {
+    "dubias": {
+      "enabled": true,
+      "prefer": "auto",
+      "pythonPath": "python3"
+    },
+    "modeltrace": {
+      "enabled": true,
+      "bankUrl": "https://raw.githubusercontent.com/xqy2006/ModelTrace/main/data/unified_bank.json",
+      "scorerUrl": "https://raw.githubusercontent.com/xqy2006/ModelTrace/main/static/fingerprint-core.js"
+    },
+    "localBaseline": {
+      "enabled": true
+    },
+    "remoteHttp": {
+      "enabled": false,
+      "url": "https://your-fingerprint-service.example.com/api/analyze",
+      "apiKeyEnv": "CUSTOM_FP_API_KEY",
+      "timeoutMs": 15000
+    }
+  }
+}

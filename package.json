@@ -1,0 +1,48 @@
+{
+  "name": "codex-fingerprint-check",
+  "version": "1.0.0",
+  "description": "Non-intrusive Codex model fingerprint comparator & silent routing detector supporting multiple external fingerprint repositories (Dubias/lmfpd, ModelTrace, local baselines, and custom HTTP banks).",
+  "type": "module",
+  "bin": {
+    "codex-fp": "./bin/codex-fp.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "web/",
+    "config.example.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node ./bin/codex-fp.mjs",
+    "test": "node --test test/*.test.mjs",
+    "doctor": "node ./bin/codex-fp.mjs doctor",
+    "dashboard": "node ./bin/codex-fp.mjs dashboard"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "optionalDependencies": {
+    "lmfpd-sdk": "latest"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/asdzza/Codex-fingerprint-check.git"
+  },
+  "homepage": "https://github.com/asdzza/Codex-fingerprint-check#readme",
+  "bugs": {
+    "url": "https://github.com/asdzza/Codex-fingerprint-check/issues"
+  },
+  "keywords": [
+    "codex",
+    "openai-codex",
+    "llm-fingerprint",
+    "model-attribution",
+    "routing-detection",
+    "dubias",
+    "lmfpd",
+    "modeltrace"
+  ],
+  "license": "MIT"
+}

@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+
+# Local runtime state, synced banks, probe history, and alerts
+.codex-fingerprint/
+banks/
+history.jsonl
+alerts.json
+config.json
+
+# Environment & secrets
+.env
+.env.*
+
+# Logs & OS artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+coverage/
+tmp/
+.tmp/
