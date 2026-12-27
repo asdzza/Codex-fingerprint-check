@@ -63,7 +63,7 @@ export function setupPage(state) {
   const sessionInfo = connected ? `已读取 ${state.sessions.length} 个近期会话` : '未获取会话';
   const locate = isWindows ? 'Get-Command codex | Select-Object -ExpandProperty Source' : 'command -v codex';
   const paths = Object.entries({
-    '运行环境': [platforms[env.platform] || env.platform, env.arch, env.nodeVersion && 'Node.js ' + env.nodeVersion].filter(Boolean).join(' · '),
+    '运行环境': [platforms[env.platform] || env.platform, env.arch, env.nodeVersion && (env.desktop ? '内置 Node.js ' : 'Node.js ') + env.nodeVersion].filter(Boolean).join(' · '),
     'Codex CLI': program || '未找到',
     'Codex 目录': folder,
     '指纹数据': state.dataDir,
@@ -82,7 +82,8 @@ export function setupPage(state) {
           ? `<p>${esc(state.userAgent || 'Codex App Server')}</p>`
           : state.sessionsLoading ? '<p>正在读取会话…</p>' :
             `<p>${program ? '请在同一终端检查 Codex 是否可用。' : env.explicitPath ? '请检查指定的可执行文件路径。' : '在终端安装 Codex CLI 后，关闭并重新打开应用。'}</p>
-             ${command(program ? 'codex --version' : env.explicitPath ? locate : 'npm install -g @openai/codex')}
+             ${program || env.explicitPath ? command(program ? 'codex --version' : locate) :
+               '<a class="link" href="https://developers.openai.com/codex/cli/" target="_blank" rel="noopener noreferrer">查看 Codex 官方安装指南</a><p>可选择独立安装程序。仅离线比对时无需安装 Codex。</p>'}
              <details><summary>查看错误</summary><p>${esc(state.errors.sessions)}</p></details>`)}
       ${checkRow('mark', '登录与会话', auth, connected && !signedOut && state.authStatus !== 'unknown' ? 'green' : 'gray',
         signedOut ? `<p>在终端完成登录，再点「重新检测」。</p>${command('codex login')}` :

@@ -1,6 +1,6 @@
 {
   "name": "codex-fingerprint-check",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Non-intrusive Codex model fingerprint comparator & silent routing detector supporting multiple external fingerprint repositories (Dubias/lmfpd, ModelTrace, local baselines, and custom HTTP banks).",
   "type": "module",
   "bin": {

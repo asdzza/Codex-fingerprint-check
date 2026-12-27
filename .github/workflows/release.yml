@@ -1,0 +1,120 @@
+name: Desktop release
+
+on:
+  push:
+    branches: [main]
+    paths: [desktop/RELEASE.md]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    name: Desktop / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, macos-15-intel, ubuntu-22.04]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run core tests
+        run: npm test
+      - name: Install locked build dependencies
+        working-directory: desktop
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/electron/install.js
+      - name: Package native application
+        working-directory: desktop
+        run: npm run build
+      - name: Verify desktop on Windows and macOS
+        if: runner.os != 'Linux'
+        run: node desktop/check-package.mjs
+      - name: Verify macOS disk image and app signature
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil verify dist/*.dmg
+          codesign --verify --deep --strict dist/mac*/"Codex Fingerprint.app"
+      - name: Verify Linux AppImage and Debian payloads on a virtual display
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          dist/*.AppImage --appimage-extract > /dev/null
+          xvfb-run -a node desktop/check-package.mjs squashfs-root/codex-fingerprint
+          dpkg-deb --field dist/*.deb Package Version Architecture
+          dpkg-deb -x dist/*.deb deb-content
+          app=$(find deb-content/opt -type f -name codex-fingerprint -print -quit)
+          test -x "$app"
+          xvfb-run -a node desktop/check-package.mjs "$app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.dmg
+            dist/*-setup.exe
+
+  publish:
+    name: Publish verified installers
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: packages
+          merge-multiple: true
+      - name: Check release contents and generate SHA-256 checksums
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version desktop/package.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$version" = "$(jq -r .version package.json)"
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+          cd packages
+          test "$(find . -type f | wc -l)" -eq 5
+          for file in "Codex-Fingerprint-$version-"{windows-x64-setup.exe,macos-arm64.dmg,macos-x64.dmg,linux-x86_64.AppImage,linux-amd64.deb}; do
+            test -s "$file"
+          done
+          sha256sum Codex-Fingerprint-* > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Create a new version without replacing an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG"; then
+            echo "::error::Tag $TAG already exists."
+            exit 1
+          fi
+          gh release create "$TAG" packages/* --target "$GITHUB_SHA" --latest \
+            --title "Codex Fingerprint $TAG" --notes-file desktop/RELEASE.md
+          gh release view "$TAG" --json url,assets,isDraft,tagName

@@ -1,0 +1,25 @@
+{
+  "name": "codex-fingerprint",
+  "productName": "Codex Fingerprint",
+  "desktopName": "codex-fingerprint.desktop",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Compare local Codex sessions with model fingerprint reference banks.",
+  "author": "asdzza",
+  "homepage": "https://github.com/asdzza/Codex-fingerprint-check",
+  "license": "MIT",
+  "type": "module",
+  "main": "desktop/main.mjs",
+  "scripts": {
+    "build": "electron-builder --publish never",
+    "pack": "electron-builder --dir --publish never",
+    "smoke": "node check-package.mjs"
+  },
+  "dependencies": {
+    "lmfpd-sdk": "0.4.0"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

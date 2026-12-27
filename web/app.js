@@ -398,7 +398,10 @@ const actions = {
   theme() {
     const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     setTheme(theme);
-    try { localStorage.setItem('codex-fp-theme', theme); } catch {}
+    try {
+      if (inDesktop) document.cookie = 'fp-theme=' + theme + '; Path=/; SameSite=Strict; Max-Age=31536000';
+      else localStorage.setItem('codex-fp-theme', theme);
+    } catch {}
   },
   async refresh(el) {
     if (state.checking) return;
@@ -511,9 +514,15 @@ document.addEventListener('reset', e => {
   renderOfflineResult();
 });
 
-$('#address').textContent = location.host;
+// The desktop service chooses a new port each launch. Its isolated cookie jar
+// persists the theme across ports, while web clients keep per-origin settings.
+const inDesktop = navigator.userAgent.includes('Electron/');
+$('#address').textContent = inDesktop ? '桌面应用' : location.host;
 let theme = 'light';
-try { theme = localStorage.getItem('codex-fp-theme') || theme; } catch {}
+try {
+  const saved = inDesktop ? document.cookie.match(/(?:^|; )fp-theme=(dark|light)/)?.[1] : localStorage.getItem('codex-fp-theme');
+  if (saved === 'dark' || saved === 'light') theme = saved;
+} catch {}
 setTheme(theme);
 $('#page').innerHTML = empty('refresh', '正在读取本地数据…');
 addEventListener('hashchange', navigate);

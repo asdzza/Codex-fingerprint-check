@@ -301,3 +301,33 @@ test('fresh installation checks local metadata and can enroll a baseline without
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('desktop token protects HTML, assets, API reads, SSE and writes', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'codex-fp-protected-'));
+  const config = await loadConfig(dir);
+  const store = new FingerprintStore(dir);
+  const accessToken = 'temporary-test-token';
+  const server = await startDashboardServer({
+    config, store, registry: createBackendRegistry(config), port: 0, accessToken,
+  });
+  try {
+    for (const endpoint of ['/', '/app.js', '/api/history', '/api/events', '/api/probe']) {
+      const method = endpoint === '/api/probe' ? 'POST' : 'GET';
+      for (const headers of [{}, { 'X-Codex-FP-Token': 'wrong' }]) {
+        const response = await fetch(server.url + endpoint, { method, headers });
+        assert.equal(response.status, 403);
+        assert.doesNotMatch(await response.text(), /temporary-test-token/);
+      }
+    }
+    const headers = { 'X-Codex-FP-Token': accessToken };
+    const response = await fetch(server.url + '/', { headers });
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(await response.text(), /temporary-test-token/);
+    assert.equal((await fetch(server.url + '/api/history', { headers })).status, 200);
+    const foreign = { ...headers, origin: 'https://example.invalid' };
+    assert.equal((await fetch(server.url + '/api/history', { headers: foreign })).status, 403);
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

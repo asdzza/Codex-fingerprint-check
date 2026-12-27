@@ -4,7 +4,7 @@ import { watchFile, unwatchFile } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
-import { listCodexSessions } from './codex-client.mjs';
+import { listCodexSessions, openCodexAppServer } from './codex-client.mjs';
 import { resolveCodexRuntime } from './codex-runtime.mjs';
 import { configPath } from './config.mjs';
 import { executeProbeCheck } from './probe-runner.mjs';
@@ -31,6 +31,7 @@ async function inspectEnvironment(config, env) {
     platform: process.platform,
     arch: process.arch,
     nodeVersion: process.version,
+    desktop: Boolean(process.versions.electron),
     codexPath: runtime?.path || null,
     explicitPath: Boolean(config.codexPath || env.CODEX_FP_CODEX_PATH || env.CODEX_PATH),
     codexHome: path.resolve(codexHome),
@@ -179,11 +180,14 @@ export async function startDashboardServer({
   store,
   host = null,
   port = null,
+  accessToken = null,
   env = process.env,
   listSessionsImpl = listCodexSessions,
   probeImpl = executeProbeCheck,
 }) {
   const listenHost = host || config.dashboardHost || '127.0.0.1';
+  const lifetime = new AbortController();
+  const connect = options => openCodexAppServer({ ...options, signal: lifetime.signal });
   const listenPort = port ?? config.dashboardPort ?? 4789;
   const localHosts = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
   if (!env.CODEX_HOME && config.codexHome) env = { ...env, CODEX_HOME: config.codexHome };
@@ -223,6 +227,12 @@ export async function startDashboardServer({
 
   const server = http.createServer(async (req, res) => {
     try {
+      // The desktop session supplies this header only for its private origin.
+      // It never appears in a URL, in the renderer or on the command line.
+      if (accessToken && req.headers['x-codex-fp-token'] !== accessToken) {
+        sendJson(res, 403, { ok: false, error: 'Open this page in Codex Fingerprint.' });
+        return;
+      }
       const url = new URL(req.url || '/', 'http://localhost');
       const p = url.pathname;
       res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -306,7 +316,7 @@ export async function startDashboardServer({
 
       if (req.method === 'GET' && p === '/api/sessions') {
         const limit = Number(url.searchParams.get('limit') || 20);
-        const data = await listSessionsImpl({ limit, codexPath: config.codexPath, includeAccount: true, env });
+        const data = await listSessionsImpl({ limit, codexPath: config.codexPath, includeAccount: true, env, connect });
         sendJson(res, 200, { ok: true, ...data });
         return;
       }
@@ -417,6 +427,7 @@ export async function startDashboardServer({
             operatingPoint: body.operatingPoint || config.operatingPoint || 'default',
             confirmRetries: body.confirmRetries ?? 0,
             env,
+            connect,
             onProgress: (ev) => broadcast('probe_progress', { key, ...ev }),
           });
           sendJson(res, 200, { ok: true, record });
@@ -447,6 +458,7 @@ export async function startDashboardServer({
     url: `http://${listenHost === '::1' ? '[::1]' : listenHost}:${addr.port}`,
     port: addr.port,
     async close() {
+      lifetime.abort();
       store.off('record', onRecord);
       store.off('alert', onAlert);
       store.off('alert_ack', onAlertAck);
@@ -455,7 +467,10 @@ export async function startDashboardServer({
         try { client.end(); } catch {}
       }
       sseClients.clear();
-      await new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections();
+      });
     },
   };
 }

@@ -1,0 +1,51 @@
+appId: com.asdzza.codex-fingerprint
+productName: Codex Fingerprint
+asar: true
+electronDist: node_modules/electron/dist
+npmRebuild: false
+directories:
+  buildResources: icons
+  output: ../dist
+# Ship only the client, the fingerprint engine and its runtime dependencies.
+files:
+  - package.json
+  - from: .
+    to: desktop
+    filter:
+      - main.mjs
+      - smoke.mjs
+      - icons/icon.png
+  - from: ../src
+    to: src
+    filter: ["**/*.mjs"]
+  - from: ../web
+    to: web
+  - from: ..
+    to: .
+    filter: [LICENSE, config.example.json]
+artifactName: Codex-Fingerprint-${version}-${os}-${arch}.${ext}
+win:
+  icon: icons/icon.ico
+  target: nsis
+  artifactName: Codex-Fingerprint-${version}-windows-${arch}-setup.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: true
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+mac:
+  icon: icons/icon.icns
+  category: public.app-category.developer-tools
+  identity: "-"
+  hardenedRuntime: false
+  target: dmg
+  artifactName: Codex-Fingerprint-${version}-macos-${arch}.${ext}
+linux:
+  syncDesktopName: true
+  icon: icons/icon.png
+  executableName: codex-fingerprint
+  category: Development
+  maintainer: asdzza <106667759+asdzza@users.noreply.github.com>
+  target: [AppImage, deb]
+  artifactName: Codex-Fingerprint-${version}-linux-${arch}.${ext}

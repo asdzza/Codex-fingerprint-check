@@ -6,7 +6,7 @@ import { resolveCodexRuntime } from './codex-runtime.mjs';
 
 export { resolveCodexRuntime } from './codex-runtime.mjs';
 
-export const CLIENT_INFO = Object.freeze({ name: 'codex_fingerprint', version: '1.0.0' });
+export const CLIENT_INFO = Object.freeze({ name: 'codex_fingerprint', version: '1.1.0' });
 const MAX_LINE_BYTES = 16 * 1024 * 1024;
 const UUID_RE = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 
@@ -231,17 +231,26 @@ export class CodexAppServerClient {
   }
 }
 
-export async function openCodexAppServer({ codexPath = null, env = process.env } = {}) {
+function codexChildEnvironment(runtime, env) {
+  const childEnv = { ...env, CODEX_FP_PROBE_PROCESS: '1' };
+  // A JavaScript CLI or npm shim runs with the bundled Node runtime. A native
+  // Codex binary must never inherit Electron's special startup mode.
+  if (process.versions.electron && runtime.command === process.execPath && runtime.args.length) {
+    childEnv.ELECTRON_RUN_AS_NODE = '1';
+  }
+  return childEnv;
+}
+
+export async function openCodexAppServer({ codexPath = null, env = process.env, signal } = {}) {
   const runtime = await resolveCodexRuntime(codexPath, env);
+  signal?.throwIfAborted();
   // Both legacy and current Codex use stdio by default. Omitting transport
   // flags avoids the --stdio / --listen spelling differences between releases.
   const child = spawn(runtime.command, [...runtime.args, 'app-server'], {
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: {
-      ...env,
-      CODEX_FP_PROBE_PROCESS: '1',
-    },
+    env: codexChildEnvironment(runtime, env),
+    signal,
   });
   const client = new CodexAppServerClient(child);
   try {
@@ -713,7 +722,7 @@ async function collectViaCodexExec({
         const child = spawn(runtime.command, [...runtime.args, ...args], {
           windowsHide: true,
           stdio: ['ignore', 'pipe', 'pipe'],
-          env: { ...env, CODEX_FP_PROBE_PROCESS: '1' },
+          env: codexChildEnvironment(runtime, env),
         });
         let stdout = '';
         let stderr = '';

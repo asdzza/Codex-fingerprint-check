@@ -1,8 +1,8 @@
 # Codex Fingerprint Check
 
-用本机 Codex 生成整数样本，对照多个指纹库，检查模型输出特征是否与声明一致。你可以在浏览器里查看会话、候选模型、复测结果和历史告警，也可以沿用 `codex-fp` 命令行。指纹是统计证据，单次异常不足以证明上游换了模型。
+用本机 Codex 生成整数样本，对照多个指纹库，检查模型输出特征是否与声明一致。你可以在独立桌面窗口或浏览器里查看会话、候选模型、复测结果和历史告警，也可以沿用 `codex-fp` 命令行。指纹是统计证据，单次异常不足以证明上游换了模型。
 
-**[下载客户端 ZIP](https://github.com/asdzza/Codex-fingerprint-check/archive/refs/heads/main.zip)** · [深色主题](./docs/dashboard-dark.png) · [手机布局](./docs/dashboard-mobile.png) · [命令行指南](#使用指南)
+**[下载独立桌面版](https://github.com/asdzza/Codex-fingerprint-check/releases/latest)** · [深色主题](./docs/dashboard-dark.png) · [手机布局](./docs/dashboard-mobile.png) · [命令行指南](#使用指南)
 
 ![Codex Fingerprint 核验总览，展示模拟的仓库状态、核验记录和会话](./docs/dashboard.png)
 
@@ -10,27 +10,29 @@
 
 ## 第一次使用
 
-1. 安装 [Node.js](https://nodejs.org/zh-cn/download) 20 或更高版本，建议使用 24 LTS。下载并解压上面的 ZIP。核心应用无需 Git、`npm install` 或前端构建。
-2. 在解压后的项目目录按下表启动。客户端会打开默认浏览器，终端会打印本机访问地址。使用期间请保持终端开启，按 `Ctrl+C` 停止服务。
-3. 打开「本机环境」检查程序、登录状态和仓库。无需在页面填写 Codex 密钥。打开页面和重新检测都不会调用模型。
+从 [GitHub Releases](https://github.com/asdzza/Codex-fingerprint-check/releases/latest) 的 Assets 下载桌面应用。**不需要安装 Node.js，也不用开终端启动服务。** 请选择对应平台的文件，GitHub 自动提供的 Source code 压缩包用于源码运行。
 
-| 系统 | 启动方式 | 默认 Codex 目录 | 默认指纹数据目录 |
-| --- | --- | --- | --- |
-| Windows | 双击 `start-windows.cmd` 或在 PowerShell 运行 `.\start-windows.cmd` | `%USERPROFILE%\.codex` | `%USERPROFILE%\.codex-fingerprint` |
-| macOS | 终端运行 `sh ./start-macos.command`，有执行权限时也可双击 | `~/.codex` | `~/.codex-fingerprint` |
-| Linux | 终端运行 `sh ./start-linux.sh` | `~/.codex` | `~/.codex-fingerprint` |
+| 系统 | 文件名末尾 | 使用方法 |
+| --- | --- | --- |
+| Windows x64 | `windows-x64-setup.exe` | 双击安装，之后从开始菜单或桌面快捷方式打开 |
+| macOS，Apple 芯片 | `macos-arm64.dmg` | 打开后拖入「应用程序」 |
+| macOS，Intel | `macos-x64.dmg` | 打开后拖入「应用程序」 |
+| Linux x86-64 | `linux-x86_64.AppImage` | 在文件属性中允许作为程序执行，双击运行 |
+| Debian / Ubuntu x86-64 | `linux-amd64.deb` | 用系统软件安装器安装 |
 
-三种系统都可以运行 `node ./bin/codex-fp.mjs app` 或 `npm run app`。默认地址是 [127.0.0.1:4789](http://127.0.0.1:4789)，端口占用时会换用空闲端口，请以终端打印的地址为准。没有图形桌面时可运行 `node ./bin/codex-fp.mjs app --no-open --port 0`。
+Mac 可在「关于本机」查看芯片。Windows 包未做发行商签名，macOS 包使用临时签名且未公证，系统可能提示或阻止启动。请核对 Release 中的 `SHA256SUMS.txt`。部分 Linux 发行版需要 FUSE 或对 AppImage 有沙箱限制，Debian / Ubuntu 用户可选用 `.deb`。
+
+桌面版复用 CLI 的指纹目录和本机 Codex 配置，首次启动无需迁移数据。打开「本机环境」查看路径和连接状态。关闭窗口后 Windows 和 Linux 会退出程序，macOS 可用 `⌘Q` 退出。桌面版内置 Dubias SDK，首次加载公共指纹库需要联网。只使用本地基线时请在比对页单独选择它。
 
 ### 核验自己的 Codex
 
-- 已经在用 [Codex CLI](https://developers.openai.com/codex/cli/) 的用户可以直接启动应用。新用户可在终端运行 `npm install -g @openai/codex`，再运行 `codex login`。安装后重启应用，让它读取更新后的 `PATH`。登录后可点击「重新检测」。
+- 已经在用 [Codex CLI](https://developers.openai.com/codex/cli/) 的用户可以直接启动应用。新用户可按官方指南选择独立安装程序，再运行 `codex login`。安装后重启应用，让它读取更新后的 `PATH`。登录后可点击「重新检测」。
 - 在「指纹仓库」检查可用库。首次使用可以同步 ModelTrace，准备好至少一个可用库后，在「Codex 会话」选择会话，或在「发起核验」中选择独立会话。独立会话不需要历史记录。提交前请查看预计调用次数，实际采样与复测会消耗额度。
 - 没有 Codex 也能使用「离线比对」。在「指纹仓库 → 导入本地基线」导入已知来源的 TXT、JSON 或 JSONL 样本，每组至少 80 个 1–355 的整数。同名模型会追加样本。然后在「离线比对」中导入另一份待测样本，只选「本地基线」即可在本机比对。
 
 ### 应用如何读取本机信息
 
-应用在**运行启动脚本的电脑**上调用 `codex app-server`。每位使用者都应在自己的系统账户下启动。只把浏览器链接发给别人，无法读取对方电脑上的 Codex。若平时在 [WSL](https://developers.openai.com/codex/windows/) 内运行 Codex，请在同一 WSL 发行版内用 Linux 脚本启动。
+应用在**运行客户端的电脑**上调用 `codex app-server`。每位使用者都应在自己的系统账户下启动。只把浏览器链接发给别人，无法读取对方电脑上的 Codex。若平时在 [WSL](https://developers.openai.com/codex/windows/) 内运行 Codex，请在同一 WSL 发行版内用 Linux 脚本启动。
 
 「本机环境」展示实际的 CLI 路径、Codex 目录、应用配置文件和指纹数据目录。通过 [Codex App Server](https://developers.openai.com/codex/app-server/) 的 `thread/list` 和 `config/read` 读取近期会话、工作路径和默认模型等摘要。`account/read` 使用 `refreshToken: false`，前端只收到登录状态。旧版本无法返回登录状态时，可在终端用 `codex login status` 检查。
 
@@ -50,7 +52,7 @@ node ./bin/codex-fp.mjs app --codex-path "C:\Tools\codex.exe" --codex-home "D:\M
 node ./bin/codex-fp.mjs app --codex-path "/opt/codex/bin/codex" --codex-home "$HOME/.codex"
 ```
 
-若长期使用自定义路径，可按「本机环境 → 使用其他程序或配置目录」的示例修改应用的 `config.json` 后重启。Windows 的 JSON 路径用双反斜杠，例如 `"C:\\Tools\\codex.exe"`。还可运行 `npm run doctor` 生成终端诊断。
+若长期使用自定义路径，可按「本机环境 → 使用其他程序或配置目录」的示例修改应用的 `config.json` 后重启。Windows 的 JSON 路径用双反斜杠，例如 `"C:\\Tools\\codex.exe"`。源码用户还可运行 `npm run doctor` 生成终端诊断。
 
 ---
 
@@ -115,7 +117,21 @@ flowchart LR
 
 ## 环境要求与安装部署
 
-### 环境要求
+### 可选的浏览器和 CLI 源码版
+
+1. 安装 [Node.js](https://nodejs.org/zh-cn/download) 20 或更高版本，建议使用 24 LTS。下载并解压[源码 ZIP](https://github.com/asdzza/Codex-fingerprint-check/archive/refs/heads/main.zip)。核心应用无需 Git、`npm install` 或前端构建。
+2. 在解压后的项目目录按下表启动。客户端会打开默认浏览器，终端会打印本机访问地址。使用期间请保持终端开启，按 `Ctrl+C` 停止服务。
+3. 打开「本机环境」检查程序、登录状态和仓库。无需在页面填写 Codex 密钥。打开页面和重新检测都不会调用模型。
+
+| 系统 | 启动方式 | 默认 Codex 目录 | 默认指纹数据目录 |
+| --- | --- | --- | --- |
+| Windows | 双击 `start-windows.cmd` 或在 PowerShell 运行 `.\start-windows.cmd` | `%USERPROFILE%\.codex` | `%USERPROFILE%\.codex-fingerprint` |
+| macOS | 终端运行 `sh ./start-macos.command`，有执行权限时也可双击 | `~/.codex` | `~/.codex-fingerprint` |
+| Linux | 终端运行 `sh ./start-linux.sh` | `~/.codex` | `~/.codex-fingerprint` |
+
+三种系统都可以运行 `node ./bin/codex-fp.mjs app` 或 `npm run app`。默认地址是 [127.0.0.1:4789](http://127.0.0.1:4789)，端口占用时会换用空闲端口，请以终端打印的地址为准。没有图形桌面时可运行 `node ./bin/codex-fp.mjs app --no-open --port 0`。
+
+### 源码环境要求
 
 - **Node.js**：`>= 20.0.0`（核心程序零 npm 依赖）
 - **Codex CLI** 仅在读取会话或实际采样时需要。离线比对可以单独使用。
@@ -361,10 +377,27 @@ npm test
 
 ## 安全与隐私声明
 
-- **访问范围**　`app` 只监听本机回环地址。服务没有多用户登录保护，请勿对公网或局域网开放端口。其他本机进程也可能访问该端口。
+- **访问范围**　桌面应用在本机随机端口启动私有服务，使用本次启动的随机凭证校验请求。渲染窗口启用沙箱和上下文隔离。源码版 `app` 只监听本机回环地址。服务没有多用户登录保护，请勿对公网或局域网开放端口。其他本机进程也可能访问该端口。
 - **登录与采样**　由本机 Codex 管理登录，应用不直接读取 `auth.json`，也无需复制账号文件。Codex 自身可能更新缓存或日志。核验会向已配置的模型服务发起请求，分叉可能携带原会话上下文。如需隔离已有对话，请选择独立会话。
 - **指纹库**　同步 ModelTrace 会下载数据和在本机执行的评分代码，请只使用可信来源。外部 SDK 可能联网。自定义远程 HTTP 接口默认关闭，启用并选中它或全部可用库时，会向该接口发送样本文本、声明模型和判定设置。请勿粘贴敏感内容，密钥可通过 `apiKeyEnv` 指定的环境变量提供。
-- **本地文件**　配置、基线、历史和告警存放在指纹数据目录。类 Unix 系统上新建私有目录和文件采用 `0700` / `0600` 权限，Windows 由用户目录的访问控制管理。报告可能包含会话名、ID 和工作目录，分享前请检查。分发应用请直接分享仓库 ZIP，无需打包用户数据目录。
+- **本地文件**　配置、基线、历史和告警存放在指纹数据目录。类 Unix 系统上新建私有目录和文件采用 `0700` / `0600` 权限，Windows 由用户目录的访问控制管理。报告可能包含会话名、ID 和工作目录，分享前请检查。分发应用请直接分享 Releases 下载页，无需打包用户数据目录。
+
+## 桌面版开发与发布
+
+构建时使用 Node.js 24，在原生目标系统上从仓库根目录运行以下命令。`desktop` 使用独立的依赖锁文件。
+
+```sh
+npm test
+cd desktop
+npm ci --ignore-scripts
+node node_modules/electron/install.js
+npm run build
+npm run smoke
+```
+
+产物写入根目录的 `dist/`。无桌面的 Linux 构建机可用 `xvfb-run -a npm run smoke`。冒烟测试使用临时数据目录和模拟 Codex，验证内置运行环境、访问保护、基线导入、离线核验和 JSON 导出。
+
+[发布工作流](./.github/workflows/release.yml) 在 `main` 收到 `desktop/RELEASE.md` 更新时运行，也可从 Actions 手动触发。发布新版本需同步更新根目录和桌面端的版本号、桌面锁文件及发行说明。工作流验证四种系统与架构组合后发布五份安装包及校验清单，已有同名版本不会被覆盖。
 
 ## 字体
 

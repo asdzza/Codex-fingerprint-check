@@ -118,7 +118,7 @@ export function bankList(banks, results, syncing) {
     ${banks.map(b => {
       const result = results?.find(r => r.id === b.id);
       const desc = {
-        dubias: '通过 Python 或 Node.js 加载 lmfpd 模型指纹库。',
+        dubias: '使用 lmfpd 指纹库。桌面版已内置 SDK，首次使用需要联网下载参考数据。',
         modeltrace: '使用本地缓存的 ModelTrace 指纹库与评分器。',
         local: '导入可信模型生成的整数样本，在本机建立基线。',
         remote: '在 config.json 中配置 remoteHttp，启用后会将选定的样本发送至远程接口。',
