@@ -119,7 +119,18 @@ lines.on('line', text => {
   }
 });
 
-test('CLI app serves locally with --no-open and --port 0 and exits on SIGTERM', { timeout: 10000, skip: process.platform === 'win32' }, async () => {
+test('the native launcher finds Node and forwards arguments to the CLI', async () => {
+  const windows = process.platform === 'win32';
+  const script = process.platform === 'darwin' ? 'start-macos.command' : 'start-linux.sh';
+  const { stdout } = await executeFile(
+    windows ? 'cmd.exe' : 'sh',
+    windows ? ['/d', '/c', 'start-windows.cmd', '--help'] : [script, '--help'],
+    { cwd: root, timeout: 10000, windowsHide: true },
+  );
+  assert.match(stdout, /codex-fp app .*--no-open/);
+});
+
+test('CLI app serves locally with --no-open and --port 0 and can be stopped', { timeout: 15000 }, async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'codex-fp-app 中文 '));
   let child;
   try {
@@ -141,9 +152,14 @@ test('CLI app serves locally with --no-open and --port 0 and exits on SIGTERM', 
     const response = await fetch(url);
     assert.equal(response.status, 200);
     assert.match(await response.text(), /Codex Fingerprint/);
+    const setup = await fetch(url + '/api/status').then(res => res.json());
+    assert.equal(setup.environment.platform, process.platform);
+    assert.equal(setup.environment.codexHome, dir);
+    assert.equal(setup.dataDir, dir);
     child.kill('SIGTERM');
     const [code] = await exited;
-    assert.equal(code, 0);
+    // On Windows child.kill() terminates the process without a signal handler.
+    if (process.platform !== 'win32') assert.equal(code, 0);
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     await rm(dir, { recursive: true, force: true });
