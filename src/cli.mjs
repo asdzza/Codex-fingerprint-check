@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { loadConfig, resolveDataDir } from './config.mjs';
 import { listCodexSessions, collectCodexProbeSamples } from './codex-client.mjs';
 import { createBackendRegistry } from './backends/registry.mjs';
@@ -7,6 +8,7 @@ import { FingerprintStore } from './store.mjs';
 import { executeProbeCheck } from './probe-runner.mjs';
 import { PassiveCodexWatcher } from './watcher.mjs';
 import { startDashboardServer } from './dashboard.mjs';
+import { startClientApp, openBrowser } from './launcher.mjs';
 import { parseLenientNumbers } from './prompts.mjs';
 
 const C = {
@@ -105,8 +107,15 @@ ${color(C.cyan, '命令用法:')}
     --interval <sec>                           轮询间隔秒数（默认 60）
     --min-gap <sec>                            同一会话最小探测冷却秒数（默认 300）
     --thread <id>                              仅监控指定会话 ID
+  codex-fp app [--port 4789] [--no-open]       启动可视化客户端并打开默认浏览器，端口占用时自动选择
+    --port 0                                   自动选择空闲端口，app 始终只监听本机回环地址
+    --no-open                                  仅启动客户端并显示访问地址，不打开浏览器
   codex-fp dashboard [--port 4789]             启动本地实时 Web 面板（http://127.0.0.1:4789）
   codex-fp history [--limit 20] [--json]       查看历史指纹比对记录与路由告警
+
+全局选项
+  --codex-path <path>                        指定 Codex 可执行文件，支持空格路径
+  --codex-home <absolute-dir>                指定 Codex 配置目录，优先于环境变量和配置文件
 `);
 }
 
@@ -161,6 +170,11 @@ export async function runCli(argv = process.argv.slice(2), env = process.env) {
   const dataDir = resolveDataDir(flags['data-dir'] || null, env);
   const config = await loadConfig(dataDir);
   if (flags['codex-path']) config.codexPath = flags['codex-path'];
+  if (flags['codex-home'] !== undefined && (typeof flags['codex-home'] !== 'string' || !path.isAbsolute(flags['codex-home']))) {
+    throw new Error('--codex-home 必须是绝对目录路径。');
+  }
+  const codexHome = flags['codex-home'] || env.CODEX_HOME || config.codexHome;
+  if (codexHome) env = { ...env, CODEX_HOME: codexHome };
   const registry = createBackendRegistry(config, { remoteUrl: flags['remote-url'] || null });
   const store = new FingerprintStore(dataDir);
 
@@ -448,6 +462,38 @@ export async function runCli(argv = process.argv.slice(2), env = process.env) {
       process.once('SIGINT', stop);
       process.once('SIGTERM', stop);
     });
+    return 0;
+  }
+
+  if (command === 'app') {
+    if (flags.host && !['127.0.0.1', 'localhost', '::1'].includes(flags.host)) {
+      throw new Error('app 仅支持本机回环地址，请移除 --host 参数。');
+    }
+    if (flags.port !== undefined && (typeof flags.port !== 'string' || !/^\d+$/.test(flags.port))) {
+      throw new Error('--port 必须是 0–65535 的整数。');
+    }
+    const port = flags.port === undefined ? config.dashboardPort : Number(flags.port);
+    const srv = await startClientApp({ config, registry, store, port, env });
+    console.log(color(C.green + C.bold, `\n✓ Codex Fingerprint 客户端已启动 ${srv.url}`));
+    console.log(color(C.dim, '  仅监听本机回环地址，按 Ctrl+C 关闭。\n'));
+    const closed = new Promise((resolve, reject) => {
+      let closing = false;
+      const shutdown = async () => {
+        if (closing) return;
+        closing = true;
+        process.off('SIGINT', shutdown);
+        process.off('SIGTERM', shutdown);
+        try { await srv.close(); resolve(); }
+        catch (err) { reject(err); }
+      };
+      process.once('SIGINT', shutdown);
+      process.once('SIGTERM', shutdown);
+    });
+    if (!flags['no-open']) {
+      const result = await openBrowser(srv.url, { env });
+      if (!result.opened) console.log(result.reason);
+    }
+    await closed;
     return 0;
   }
 

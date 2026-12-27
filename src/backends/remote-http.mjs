@@ -14,7 +14,9 @@ export class RemoteHttpBackend {
     this.id = 'remote';
     this.name = config.name || 'Remote Fingerprint API';
     this.url = config.url || null;
-    this.repo = this.url || 'remote://unconfigured';
+    // An endpoint may include a private path or a token in the query.
+    // Keep it out of diagnostics, stored history and exported reports.
+    this.repo = this.url ? 'remote://configured' : 'remote://unconfigured';
     this.enabled = Boolean(config.enabled && this.url);
     this.apiKeyEnv = config.apiKeyEnv || null;
     this.timeoutMs = config.timeoutMs || 15000;
@@ -35,10 +37,10 @@ export class RemoteHttpBackend {
     return {
       id: this.id,
       name: this.name,
-      repo: this.url,
+      repo: this.repo,
       enabled: true,
       available: true,
-      source: this.url,
+      source: this.repo,
     };
   }
 
@@ -69,7 +71,7 @@ export class RemoteHttpBackend {
         throw new Error(`Remote fingerprint API returned HTTP ${resp.status}`);
       }
       const data = await resp.json();
-      const norm = normalizeDubiasAnalysis(data.analysis || data, this.url);
+      const norm = normalizeDubiasAnalysis(data.analysis || data, this.repo);
       norm.backendId = this.id;
       norm.backendName = this.name;
       return norm;

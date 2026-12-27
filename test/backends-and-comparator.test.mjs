@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { LocalBaselineBackend } from '../src/backends/local-baseline.mjs';
 import { DubiasBackend } from '../src/backends/dubias.mjs';
 import { ModelTraceBackend } from '../src/backends/modeltrace.mjs';
@@ -162,11 +162,12 @@ test('RemoteHttpBackend posts samples and parses remote repository verdict', asy
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   try {
-    const url = `http://127.0.0.1:${srv.address().port}/verify`;
+    const url = `http://127.0.0.1:${srv.address().port}/verify?token=private-fixture`;
     const remote = new RemoteHttpBackend({ enabled: true, url });
     const res = await remote.analyze([{ text: '[10,20,30]', expected_count: 300 }], { declaredModel: 'gpt-6.2-sol' });
     assert.equal(res.acceptedModel, 'gpt-6.2-sol');
     assert.equal(res.decision, 'accept');
+    assert.doesNotMatch(JSON.stringify([await remote.status(), res]), /private-fixture/);
   } finally {
     await new Promise((r) => srv.close(r));
   }
@@ -216,18 +217,80 @@ test('comparator distinguishes UNREGISTERED_MODEL from cross-family MISMATCH_ROU
   assert.equal(crossFamily.verdict, 'MISMATCH_ROUTED');
 });
 
-test('ModelTraceBackend loads discovered local bank and executes v6 scorer', async () => {
+test('ModelTraceBackend reports an unavailable bank on a clean installation', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'codex-fp-clean-'));
+  try {
+    const mt = new ModelTraceBackend({ dataDir: path.join(dir, 'data') });
+    const env = { CODEX_HOME: path.join(dir, 'empty-codex-home') };
+    const status = await mt.status(env);
+    assert.equal(status.available, false);
+    assert.match(status.reason, /not cached/i);
+    await assert.rejects(mt.analyze([], {}, env), /not available locally/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ModelTraceBackend discovers isolated plugin assets and normalizes scorer results', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'codex-fp-mt-'));
   try {
-    const mt = new ModelTraceBackend({ dataDir: dir });
-    const st = await mt.status();
-    if (!st.available) return; // Skip cleanly if host has no local ModelTrace bank cached
-    assert.ok(st.modelCount >= 10);
+    const codexHome = path.join(dir, '用户 profile');
+    const plugin = path.join(codexHome, 'plugins', 'cache', 'modeltrace', 'modeltrace-guard', '1.0.0');
+    await mkdir(path.join(plugin, 'assets'), { recursive: true });
+    await mkdir(path.join(plugin, 'scripts'), { recursive: true });
+    await writeFile(path.join(plugin, 'assets', 'unified_bank.json'), JSON.stringify({
+      models: [{ id: 'fixture-model' }, { id: 'other-model' }],
+      built_at: '2026-01-01T00:00:00Z',
+      v6_portable: {},
+    }));
+    // Test the adapter contract without downloading or depending on an external scorer.
+    await writeFile(path.join(plugin, 'scripts', 'fingerprint-core.mjs'), `
+      export function analyzeGlobalOutputs(outputs, bank, options) {
+        if (outputs.length !== 1 || outputs[0].expected_count !== 300 ||
+            bank.models[0].id !== 'fixture-model' || options.operating_point !== 'strict') {
+          throw new Error('Scorer received unexpected arguments');
+        }
+        return {
+          decision: 'accept', accepted_model: 'fixture-model', prediction: 'fixture-model',
+          probability: 0.94, unknown_probability: 0.03,
+          results: [{ model: 'fixture-model', probability: 0.94,
+            in_library_probability: 0.96, profile_similarity: 0.9 }],
+        };
+      }
+    `);
+    const mt = new ModelTraceBackend({ dataDir: path.join(dir, 'fingerprint-data') });
+    const env = { CODEX_HOME: codexHome };
+    const st = await mt.status(env);
+    assert.equal(st.available, true);
+    assert.equal(st.source, 'local-codex-plugin:1.0.0');
+    assert.equal(st.modelCount, 2);
     const sample = JSON.stringify(makeBiasedSample(300, 'uniform', 123));
-    const res = await mt.analyze([{ text: sample, expected_count: 300 }]);
+    const res = await mt.analyze([{ text: sample, expected_count: 300 }], { operatingPoint: 'strict' }, env);
     assert.equal(res.backendId, 'modeltrace');
-    assert.ok(Array.isArray(res.candidates) && res.candidates.length > 0);
-    assert.ok(res.unknownProbability >= 0 && res.unknownProbability <= 1);
+    assert.equal(res.acceptedModel, 'fixture-model');
+    assert.equal(res.topProbability, 0.94);
+    assert.equal(res.unknownProbability, 0.03);
+    assert.deepEqual(res.supportedModels, ['fixture-model', 'other-model']);
+    assert.equal(res.candidates[0].profileSimilarity, 0.9);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('ModelTraceBackend scores with a host-provided reference bank when available', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'codex-fp-mt-smoke-'));
+  try {
+    const backend = new ModelTraceBackend({ dataDir: dir });
+    const status = await backend.status();
+    if (!status.available) {
+      t.skip('Optional integration smoke test requires a locally cached ModelTrace plugin.');
+      return;
+    }
+    const sample = JSON.stringify(makeBiasedSample(300, 'uniform', 123));
+    const result = await backend.analyze([{ text: sample, expected_count: 300 }]);
+    assert.equal(result.backendId, 'modeltrace');
+    assert.ok(result.candidates.length > 0);
+    assert.ok(result.unknownProbability >= 0 && result.unknownProbability <= 1);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

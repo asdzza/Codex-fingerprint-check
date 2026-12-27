@@ -1,17 +1,64 @@
-# Codex Fingerprint Check (`codex-fp`)
+# Codex Fingerprint Check
 
-一个**非侵入式 OpenAI Codex 模型指纹比对与静默路由检测工具**，用于核验 Codex 实际工作时使用的底层模型是否与声明的模型一致，还是被上游、代理或中转服务静默路由/降级为其他模型。
+用本机 Codex 生成整数样本，对照多个指纹库，检查模型输出特征是否与声明一致。你可以在浏览器里查看会话、候选模型、复测结果和历史告警，也可以沿用 `codex-fp` 命令行。指纹是统计证据，单次异常不足以证明上游换了模型。
 
-- **零干扰运行**：不安装任何 Codex Hook，不修改 `~/.codex/config.toml` 或会话数据库，不中断、不阻塞正在工作的 Codex 任务。
-- **多外部指纹仓库交叉验证**：同一组探针样本可同时调用 [**Ikaleio/dubias (`lmfpd`)**](https://github.com/Ikaleio/dubias)、[**xqy2006/ModelTrace**](https://github.com/xqy2006/ModelTrace)、本地自建基线库以及自定义远程 HTTP 指纹接口进行联合比对。
-- **零外部核心依赖**：基于 Node.js 原生 ESM 与标准库实现，开箱即可运行 CLI、被动监控守护进程与本地实时 Web 面板。
+**[下载客户端 ZIP](https://github.com/asdzza/Codex-fingerprint-check/archive/refs/heads/main.zip)** · [深色主题](./docs/dashboard-dark.png) · [手机布局](./docs/dashboard-mobile.png) · [命令行指南](#使用指南)
+
+![Codex Fingerprint 核验总览，展示模拟的仓库状态、核验记录和会话](./docs/dashboard.png)
+
+截图使用模拟数据。首次启动只显示你自己电脑上的数据。
+
+## 第一次使用
+
+1. 安装 [Node.js](https://nodejs.org/zh-cn/download) 20 或更高版本，建议使用 24 LTS。下载并解压上面的 ZIP。核心应用无需 Git、`npm install` 或前端构建。
+2. 在解压后的项目目录按下表启动。客户端会打开默认浏览器，终端会打印本机访问地址。使用期间请保持终端开启，按 `Ctrl+C` 停止服务。
+3. 打开「本机环境」检查程序、登录状态和仓库。无需在页面填写 Codex 密钥。打开页面和重新检测都不会调用模型。
+
+| 系统 | 启动方式 | 默认 Codex 目录 | 默认指纹数据目录 |
+| --- | --- | --- | --- |
+| Windows | 双击 `start-windows.cmd` 或在 PowerShell 运行 `.\start-windows.cmd` | `%USERPROFILE%\.codex` | `%USERPROFILE%\.codex-fingerprint` |
+| macOS | 终端运行 `sh ./start-macos.command`，有执行权限时也可双击 | `~/.codex` | `~/.codex-fingerprint` |
+| Linux | 终端运行 `sh ./start-linux.sh` | `~/.codex` | `~/.codex-fingerprint` |
+
+三种系统都可以运行 `node ./bin/codex-fp.mjs app` 或 `npm run app`。默认地址是 [127.0.0.1:4789](http://127.0.0.1:4789)，端口占用时会换用空闲端口，请以终端打印的地址为准。没有图形桌面时可运行 `node ./bin/codex-fp.mjs app --no-open --port 0`。
+
+### 核验自己的 Codex
+
+- 已经在用 [Codex CLI](https://developers.openai.com/codex/cli/) 的用户可以直接启动应用。新用户可在终端运行 `npm install -g @openai/codex`，再运行 `codex login`。安装后重启应用，让它读取更新后的 `PATH`。登录后可点击「重新检测」。
+- 在「指纹仓库」检查可用库。首次使用可以同步 ModelTrace，准备好至少一个可用库后，在「Codex 会话」选择会话，或在「发起核验」中选择独立会话。独立会话不需要历史记录。提交前请查看预计调用次数，实际采样与复测会消耗额度。
+- 没有 Codex 也能使用「离线比对」。在「指纹仓库 → 导入本地基线」导入已知来源的 TXT、JSON 或 JSONL 样本，每组至少 80 个 1–355 的整数。同名模型会追加样本。然后在「离线比对」中导入另一份待测样本，只选「本地基线」即可在本机比对。
+
+### 应用如何读取本机信息
+
+应用在**运行启动脚本的电脑**上调用 `codex app-server`。每位使用者都应在自己的系统账户下启动。只把浏览器链接发给别人，无法读取对方电脑上的 Codex。若平时在 [WSL](https://developers.openai.com/codex/windows/) 内运行 Codex，请在同一 WSL 发行版内用 Linux 脚本启动。
+
+「本机环境」展示实际的 CLI 路径、Codex 目录、应用配置文件和指纹数据目录。通过 [Codex App Server](https://developers.openai.com/codex/app-server/) 的 `thread/list` 和 `config/read` 读取近期会话、工作路径和默认模型等摘要。`account/read` 使用 `refreshToken: false`，前端只收到登录状态。旧版本无法返回登录状态时，可在终端用 `codex login status` 检查。
+
+| 查找对象 | 从左到右按优先级查找 |
+| --- | --- |
+| Codex 程序 | `--codex-path` → 配置项 `codexPath` → `CODEX_FP_CODEX_PATH` → `CODEX_PATH` → `PATH` → 常用安装目录 |
+| Codex 配置及会话 | `--codex-home` → [CODEX_HOME](https://developers.openai.com/codex/config-advanced/) → 配置项 `codexHome` → 系统用户的 `.codex` |
+| 本应用的数据 | `--data-dir` → `CODEX_FP_DATA_DIR` → 系统用户的 `.codex-fingerprint` |
+
+找不到程序时，Windows PowerShell 执行 `Get-Command codex | Select-Object -ExpandProperty Source`，macOS 或 Linux 执行 `command -v codex`。如需切换配置，请指向已有的 Codex 目录。带空格的绝对路径请加引号。
+
+```sh
+# Windows PowerShell
+node ./bin/codex-fp.mjs app --codex-path "C:\Tools\codex.exe" --codex-home "D:\My Codex\.codex"
+
+# macOS / Linux
+node ./bin/codex-fp.mjs app --codex-path "/opt/codex/bin/codex" --codex-home "$HOME/.codex"
+```
+
+若长期使用自定义路径，可按「本机环境 → 使用其他程序或配置目录」的示例修改应用的 `config.json` 后重启。Windows 的 JSON 路径用双反斜杠，例如 `"C:\\Tools\\codex.exe"`。还可运行 `npm run doctor` 生成终端诊断。
 
 ---
 
 ## 目录
 
+- [第一次使用](#第一次使用)
 - [功能介绍](#功能介绍)
-- [工作原理与零干扰保障](#工作原理与零干扰保障)
+- [工作原理与会话保护](#工作原理与会话保护)
 - [环境要求与安装部署](#环境要求与安装部署)
 - [配置教程](#配置教程)
 - [使用指南](#使用指南)
@@ -33,15 +80,15 @@
 | **新模型基线录入 (`enroll`)** | 针对刚发布、尚未被公共指纹库收录的新模型，可在可信通道下采集样本并钉住本地基线，用于后续防漂移检测。 |
 | **离线样本比对 (`analyze`)** | 不调用 Codex，直接对保存或粘贴的 `[1, 355]` 整数序列文本/JSONL 进行离线指纹归因。 |
 | **被动后台监控 (`watch`)** | 定期只读轮询活跃 Codex 会话，检测到新进展且冷却结束后自动发起内存分叉抽检，记录历史与路由异常告警。 |
-| **实时 Web 面板 (`dashboard`)** | 本地回环地址 Web UI（SSE 实时推送），支持查看活跃会话、一键核验、同步指纹库、查看概率分布条与离线比对。 |
+| **本地客户端 (`app` / `dashboard`)** | 在浏览器中发起核验、跟踪进度、筛选记录、对照各库候选分布、管理告警和导出 JSON。支持深浅主题和手机布局。 |
 
 ---
 
-## 工作原理与零干扰保障
+## 工作原理与会话保护
 
 ### 1. 检测原理
 
-不同大模型家族与版本在**语义无关的第一直觉伪随机整数生成任务**（要求模型直接写出约 300 个 `[1, 355]` 范围内的整数，禁止代码/工具/排序/刻意规律）上存在稳定且独特的统计偏差（值域分布、个位/十位数字偏好、相邻步长分布与高阶序列特征）。本工具采集 1–3 轮样本（默认 `[300, 311, 296]`），同时送入多个指纹参考库计算后验归因，并与 Codex 声明的模型进行比对。
+不同大模型家族与版本在**语义无关的第一直觉伪随机整数生成任务**（要求模型直接写出约 300 个 `[1, 355]` 范围内的整数，禁止代码/工具/排序/刻意规律）上可能表现出不同的统计偏差（值域分布、个位/十位数字偏好、相邻步长分布与高阶序列特征）。本工具采集 1–3 轮样本（默认 `[300, 311, 296]`），同时送入多个指纹参考库计算后验归因，并与 Codex 声明的模型进行比对。
 
 ### 2. 架构流程图
 
@@ -58,12 +105,11 @@ flowchart LR
     E --> O[CLI 报告 / history.jsonl / Web SSE 面板]
 ```
 
-### 3. 为什么不会影响 Codex 正常工作？
+### 3. 如何隔离探针和当前工作？
 
-1. **零 Hook、零配置侵入**：不安装任何 Codex 插件，不注册 `PreToolUse`/`PostToolUse` 钩子，不改动 `~/.codex/config.toml` 或 `~/.codex/auth.json`。所有运行数据独立存储在 `~/.codex-fingerprint/`。
-2. **绝不干扰运行中轮次**：只读发现活跃会话，自动跳过进行中（`inProgress` 或 `completedAt === null`）的轮次，选择最近一个已完结轮次作为分叉边界，原会话的消息、目标和上下文完全不变。
-3. **纯内存临时分叉**：每次探针均使用 `ephemeral: true` + `sandbox: "read-only"` + `approvalPolicy: "untrusted"`，不向 `~/.codex/sessions/` 写入任何文件，也不会污染侧边栏任务列表。
-4. **协议层防副作用锁**：JSON-RPC 传输层会直接拒绝一切服务端发起的工具/权限审批请求（返回 `-32601`）；一旦模型尝试触发任何非文本工具项或额外续轮，立即中止并终止临时子进程。
+1. 应用通过独立子进程调用 Codex，无需安装 Hook 或修改 Codex 配置。指纹数据保存在独立目录。
+2. 分叉时跳过进行中的轮次，选择最近一个已完成轮次作为边界。核验结果不会追加到原会话。
+3. App Server 探针请求临时会话和只读沙箱，拒绝服务端发起的权限审批请求。检测到不支持的工具调用时会终止探针。
 
 ---
 
@@ -72,10 +118,10 @@ flowchart LR
 ### 环境要求
 
 - **Node.js**：`>= 20.0.0`（核心程序零 npm 依赖）
-- **Codex CLI**：已安装并完成登录/配置，且 `codex` 在 `PATH` 中可用（或通过 `CODEX_FP_CODEX_PATH` 指定绝对路径）
-- **可选（强烈推荐）**：Python `>= 3.10` 或 npm，用于启用 `Ikaleio/dubias`（`lmfpd`）最新大模型指纹库
+- **Codex CLI** 仅在读取会话或实际采样时需要。离线比对可以单独使用。
+- 可选安装 Python 或 Node 版 [Dubias](https://github.com/Ikaleio/dubias) SDK。使用本地基线或 [ModelTrace](https://github.com/xqy2006/ModelTrace) 时无需安装 Dubias。
 
-### 1. 克隆仓库并配置命令
+### 1. 用 Git 安装命令行工具（使用 ZIP 的用户可以跳过）
 
 ```bash
 git clone https://github.com/asdzza/Codex-fingerprint-check.git
@@ -114,7 +160,7 @@ codex-fp doctor
 
 ## 配置教程
 
-工具在无配置文件时使用内置默认值即可运行；如需自定义行为，可将仓库中的 [`config.example.json`](./config.example.json) 复制到 `~/.codex-fingerprint/config.json` 并按需修改：
+无配置文件时使用内置默认值。需要自定义时，可将 [`config.example.json`](./config.example.json) 复制到指纹数据目录并命名为 `config.json`。已有配置请合并修改。以下命令适用于 macOS 和 Linux。
 
 ```bash
 mkdir -p ~/.codex-fingerprint
@@ -125,7 +171,8 @@ cp config.example.json ~/.codex-fingerprint/config.json
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `codexPath` | `null` | Codex 可执行文件绝对路径；`null` 时从 `PATH` 自动查找 |
+| `codexPath` | `null` | Codex 可执行文件路径，留空时自动查找 |
+| `codexHome` | `null` | 已有的 Codex 配置目录，建议使用绝对路径 |
 | `defaultSamples` | `2` | 默认每次核验采样轮数（推荐 `3`，可激活 Dubias 完整校准概率） |
 | `sampleCounts` | `[300, 311, 296]` | 每轮探针请求的随机整数个数 |
 | `defaultLanguages` | `["en", "zh"]` | 轮换使用的探针语言（支持 `en`、`zh`、`ja`） |
@@ -135,7 +182,7 @@ cp config.example.json ~/.codex-fingerprint/config.json
 | `watchIntervalSeconds` | `60` | `watch` 模式只读轮询活跃会话的间隔秒数 |
 | `watchMinGapSeconds` | `300` | `watch` 模式对同一会话的最小抽检冷却时间（秒） |
 | `dashboardHost` / `dashboardPort` | `"127.0.0.1"` / `4789` | Web 面板监听地址与端口（默认仅绑定本机回环） |
-| `backends.dubias` | `{ enabled: true, prefer: "auto", pythonPath: "python3" }` | Dubias 后端设置，`prefer` 可选 `auto` / `node` / `python` |
+| `backends.dubias` | `{ enabled: true, prefer: "auto" }` | `prefer` 可选 `auto` / `node` / `python`，`pythonPath` 在 Windows 默认为 `python`，其他系统默认为 `python3` |
 | `backends.modeltrace` | `{ enabled: true, bankUrl, scorerUrl }` | ModelTrace 远程仓库地址，可替换为自建镜像 |
 | `backends.localBaseline` | `{ enabled: true }` | 本地自建基线库开关 |
 | `backends.remoteHttp` | `{ enabled: false, url, apiKeyEnv, timeoutMs }` | 自定义远程 HTTP 指纹仓库配置 |
@@ -145,8 +192,9 @@ cp config.example.json ~/.codex-fingerprint/config.json
 | 环境变量 | 说明 |
 | --- | --- |
 | `CODEX_FP_DATA_DIR` | 覆盖默认数据目录（默认 `~/.codex-fingerprint`） |
+| `CODEX_HOME` | 指定 Codex 读取会话和配置的目录 |
 | `CODEX_FP_CODEX_PATH` | 指定 `codex` 可执行文件路径 |
-| `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` | 代理设置，同步指纹库和调用 Codex 均会自动继承 |
+| `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` | 代理设置。ModelTrace 检测到代理时使用 `curl` 下载，请确保 `curl` 可用 |
 
 ---
 
@@ -220,18 +268,23 @@ codex-fp watch --interval 60 --min-gap 300 -k 3
 codex-fp watch --thread <THREAD_ID> --interval 60 --min-gap 300
 ```
 
-### 7. 启动本地实时 Web 面板
+### 7. 使用本地 Web 客户端
 
 ```bash
-codex-fp dashboard --port 4789
+codex-fp app
+codex-fp app --no-open --port 0
 ```
 
-在浏览器访问 `http://127.0.0.1:4789`，支持：
-- 实时查看活跃 Codex 会话并点击 **「内存 Fork 核验」**；
-- 一键同步远程指纹仓库并查看各后端收录模型数；
-- 实时接收路由异常告警并确认归档；
-- 展开每次核验的各后端候选概率分布条与耗时/缓存命中遥测；
-- 在页面底部直接粘贴任意回复做离线比对。
+详见[第一次使用](#第一次使用)。原有的 `codex-fp dashboard --port 4789` 和 `npm run dashboard` 仍可使用，需手动打开终端显示的地址。
+
+1. **准备仓库**。在「指纹仓库」检查可用状态，必要时点击「同步仓库」。每个仓库分别显示同步结果。
+2. **发起核验**。在「Codex 会话」搜索会话并点击「核验」，或在右上角选择独立会话。可调整采样组数、异常复测次数、仓库和判定阈值。提交前会显示推理调用次数上限。
+3. **查看报告**。点击核验记录，对照声明模型和指纹候选，查看各库判定、候选分布、未知模型概率、采样明细及复测结果。候选概率高时，后端仍可能因为证据不足而拒判。报告可导出为 JSON。
+4. **处理告警**。在「路由告警」查看初次异常和复测结果。确认知晓后，记录可在「已确认」中找到。
+
+已有样本时，进入「离线比对」直接粘贴或导入 TXT、JSON、JSONL 文件。每行一个整数数组的 JSONL 会按多组样本分析。留空声明模型可只做归因。离线比对不调用 Codex，不写入核验历史。若已启用远程 HTTP 仓库并选择它或全部可用仓库，样本和声明模型会发给该接口。
+
+本页面通过 SSE 接收当前服务的核验进度和告警。单独运行的 CLI 或 `watch` 写入同一数据目录后，记录与告警会自动更新。点击顶部刷新按钮可重新读取 Codex 会话。搜索和筛选作用于已加载的记录，列表底部可加载更多。
 
 ### 8. 查看历史记录与同步指纹库
 
@@ -293,7 +346,7 @@ codex-fp backends sync
 `Ikaleio/dubias`（`lmfpd`）在 3 个完整样本下才会输出经过参考集校准的概率（`reference_calibrated`），1–2 样本仅返回 `partial` 排序；`ModelTrace` 在 3 样本下的区分精度与抗误报能力也明显高于单样本。
 
 **Q2：工具会额外消耗 Codex 额度吗？**  
-会消耗对应 1–3 次纯文本短回复的推理额度（每次仅输出约 300 个整数，无工具调用）。在 `fork` 模式下通常会命中上下文 Prompt Cache，减少输入 Token 开销。
+每轮核验采集 1–3 组样本，每组会发起一次推理。若采集 3 组并允许 2 次异常复测，最多发起 9 次调用。分叉可能包含较长的历史上下文。打开客户端、读取会话和比对已有样本不会发起 Codex 推理。
 
 **Q3：运行 `probe --latest` 时，目标会话刚好正在执行任务会不会失败？**  
 不会影响主任务。工具会自动跳过 `inProgress` 及 `completedAt === null` 的进行中轮次，选择最近一个已完结轮次做内存分叉；若会话尚无任何已完成轮次，会自动回退到 `fresh` 独立临时模式继续核验。
@@ -308,9 +361,14 @@ npm test
 
 ## 安全与隐私声明
 
-- **不上传你的工作区代码或对话内容**：所有指纹比对计算均在本地完成（仅同步公共指纹参考库文件，或由你显式配置自定义 `remoteHttp` 接口时向该接口发送数字序列）。
-- **不读取或泄露凭据**：工具完全复用本机 Codex CLI 自身的认证通道，不读取、不打印、不存储 `~/.codex/auth.json` 或 API Key。
-- **不修改 `~/.codex`**：所有配置、历史记录和告警只保存在独立的 `~/.codex-fingerprint/` 目录（文件权限 `0600`/`0700`）。
+- **访问范围**　`app` 只监听本机回环地址。服务没有多用户登录保护，请勿对公网或局域网开放端口。其他本机进程也可能访问该端口。
+- **登录与采样**　由本机 Codex 管理登录，应用不直接读取 `auth.json`，也无需复制账号文件。Codex 自身可能更新缓存或日志。核验会向已配置的模型服务发起请求，分叉可能携带原会话上下文。如需隔离已有对话，请选择独立会话。
+- **指纹库**　同步 ModelTrace 会下载数据和在本机执行的评分代码，请只使用可信来源。外部 SDK 可能联网。自定义远程 HTTP 接口默认关闭，启用并选中它或全部可用库时，会向该接口发送样本文本、声明模型和判定设置。请勿粘贴敏感内容，密钥可通过 `apiKeyEnv` 指定的环境变量提供。
+- **本地文件**　配置、基线、历史和告警存放在指纹数据目录。类 Unix 系统上新建私有目录和文件采用 `0700` / `0600` 权限，Windows 由用户目录的访问控制管理。报告可能包含会话名、ID 和工作目录，分享前请检查。分发应用请直接分享仓库 ZIP，无需打包用户数据目录。
+
+## 字体
+
+客户端内置 [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 的界面用字子集和 [IBM Plex Sans、IBM Plex Mono](https://github.com/IBM/plex) 的拉丁字形，无需向外部字体服务请求资源。字体按 SIL Open Font License 1.1 分发，详见 [Noto 许可](./web/fonts/OFL-noto.txt) 与 [IBM Plex 许可](./web/fonts/OFL-plex.txt)。
 
 ## License
 

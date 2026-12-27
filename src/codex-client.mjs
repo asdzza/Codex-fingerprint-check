@@ -1,23 +1,17 @@
 import { spawn } from 'node:child_process';
-import { access } from 'node:fs/promises';
-import path from 'node:path';
 import os from 'node:os';
 import { buildProbePrompt, parseStrictProbeReply, ProbeOutputError } from './prompts.mjs';
 import { prepareCacheTransport } from './cache-transport.mjs';
+import { resolveCodexRuntime } from './codex-runtime.mjs';
+
+export { resolveCodexRuntime } from './codex-runtime.mjs';
 
 export const CLIENT_INFO = Object.freeze({ name: 'codex_fingerprint', version: '1.0.0' });
 const MAX_LINE_BYTES = 16 * 1024 * 1024;
 const UUID_RE = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 
 export async function resolveCodexExecutable(explicitPath = null, env = process.env) {
-  const candidate = explicitPath || env.CODEX_FP_CODEX_PATH || env.CODEX_PATH;
-  if (candidate) {
-    if (path.isAbsolute(candidate)) {
-      await access(candidate);
-    }
-    return candidate;
-  }
-  return process.platform === 'win32' ? 'codex.exe' : 'codex';
+  return (await resolveCodexRuntime(explicitPath, env)).path;
 }
 
 function attachLineReader(stream, onMessage, onError) {
@@ -79,7 +73,7 @@ function attachLineReader(stream, onMessage, onError) {
 }
 
 /**
- * Isolated JSON-RPC client for `codex app-server --stdio`.
+ * Isolated JSON-RPC client for `codex app-server` using its default stdio transport.
  *
  * Non-interference invariants enforced at the transport layer:
  * 1. Never installs or triggers Codex hooks on the user's running sessions.
@@ -124,8 +118,16 @@ export class CodexAppServerClient {
         rejectPending(this.failure || new Error('codex app-server transport closed'));
         resolve();
       };
-      child.once('exit', done);
-      child.once('error', done);
+      child.once('exit', (code, signal) => {
+        if (!this.failure && !this.closing && (code !== 0 || signal)) {
+          this.failure = new Error(`codex app-server exited ${signal ? `with signal ${signal}` : `with code ${code}`}`);
+        }
+        done();
+      });
+      child.once('error', (err) => {
+        this.failure ||= err;
+        done();
+      });
     });
 
     this.reader = attachLineReader(child.stdout, (msg) => {
@@ -168,6 +170,7 @@ export class CodexAppServerClient {
       }
     }, fail);
 
+    // Startup logs can contain private configuration. Never forward them to the UI.
     child.stderr?.resume();
     child.stdin.on('error', (err) => {
       if (!this.closing) fail(err);
@@ -229,8 +232,10 @@ export class CodexAppServerClient {
 }
 
 export async function openCodexAppServer({ codexPath = null, env = process.env } = {}) {
-  const executable = await resolveCodexExecutable(codexPath, env);
-  const child = spawn(executable, ['app-server', '--stdio'], {
+  const runtime = await resolveCodexRuntime(codexPath, env);
+  // Both legacy and current Codex use stdio by default. Omitting transport
+  // flags avoids the --stdio / --listen spelling differences between releases.
+  const child = spawn(runtime.command, [...runtime.args, 'app-server'], {
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
     env: {
@@ -256,12 +261,15 @@ export async function openCodexAppServer({ codexPath = null, env = process.env }
 /**
  * Read-only listing of Codex threads (never modifies or interrupts any session).
  */
-export async function listCodexSessions({ limit = 20, codexPath = null, env = process.env, connect = openCodexAppServer } = {}) {
+export async function listCodexSessions({ limit = 20, codexPath = null, env = process.env, connect = openCodexAppServer, includeAccount = false } = {}) {
   const client = await connect({ codexPath, env });
   try {
-    const [listResp, cfgResp] = await Promise.all([
+    const [listResp, cfgResp, accountResp] = await Promise.all([
       client.request('thread/list', { limit }),
       client.request('config/read', { includeLayers: false }).catch(() => ({ config: {} })),
+      includeAccount
+        ? client.request('account/read', { refreshToken: false }, 5000).catch(() => null)
+        : null,
     ]);
     const sessions = (listResp?.data || [])
       .filter((t) => !t.ephemeral)
@@ -285,6 +293,15 @@ export async function listCodexSessions({ limit = 20, codexPath = null, env = pr
         reasoningEffort: cfgResp?.config?.model_reasoning_effort || null,
       },
       sessions,
+      ...(includeAccount ? {
+        authStatus: accountResp?.account != null
+          ? 'signed_in'
+          : accountResp?.account === null && accountResp?.requiresOpenaiAuth === true
+            ? 'signed_out'
+            : accountResp?.account === null && accountResp?.requiresOpenaiAuth === false
+              ? 'not_required'
+              : 'unknown',
+      } : {}),
     };
   } finally {
     await client.close();
@@ -667,7 +684,7 @@ export async function collectCodexProbeSamples({
 async function collectViaCodexExec({
   model, reasoningEffort, cwd, counts, langs, timeoutMs, codexPath, env, onProgress,
 }) {
-  const executable = await resolveCodexExecutable(codexPath, env);
+  const runtime = await resolveCodexRuntime(codexPath, env);
   const collected = [];
   const errors = [];
   const workdir = cwd || process.cwd();
@@ -693,7 +710,7 @@ async function collectViaCodexExec({
     const startedAt = Date.now();
     try {
       const output = await new Promise((resolve, reject) => {
-        const child = spawn(executable, args, {
+        const child = spawn(runtime.command, [...runtime.args, ...args], {
           windowsHide: true,
           stdio: ['ignore', 'pipe', 'pipe'],
           env: { ...env, CODEX_FP_PROBE_PROCESS: '1' },

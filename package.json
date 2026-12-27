@@ -10,13 +10,17 @@
     "bin/",
     "src/",
     "web/",
+    "start-windows.cmd",
+    "start-macos.command",
+    "start-linux.sh",
     "config.example.json",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "start": "node ./bin/codex-fp.mjs",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test",
+    "app": "node ./bin/codex-fp.mjs app",
     "doctor": "node ./bin/codex-fp.mjs doctor",
     "dashboard": "node ./bin/codex-fp.mjs dashboard"
   },

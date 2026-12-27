@@ -152,7 +152,7 @@ export class DubiasBackend {
     this.repo = 'https://github.com/Ikaleio/dubias';
     this.enabled = config.enabled !== false;
     this.prefer = config.prefer || 'auto';
-    this.pythonPath = config.pythonPath || 'python3';
+    this.pythonPath = config.pythonPath || (process.platform === 'win32' ? 'python' : 'python3');
     this._nodeSdkLoader = config._nodeSdkLoader || null;
     this._pythonExec = config._pythonExec || null;
     this._nodeDetector = null;
@@ -173,6 +173,7 @@ export class DubiasBackend {
     const args = ['-c', PYTHON_PROBE_SCRIPT, cmd];
     return new Promise((resolve, reject) => {
       const child = execFile(this.pythonPath, args, {
+        windowsHide: true,
         maxBuffer: 16 * 1024 * 1024,
         timeout: 60000,
         env,

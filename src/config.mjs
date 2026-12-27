@@ -6,6 +6,7 @@ export const DEFAULT_DATA_DIR = path.join(os.homedir(), '.codex-fingerprint');
 
 export const DEFAULT_CONFIG = Object.freeze({
   codexPath: null,
+  codexHome: null,
   dataDir: DEFAULT_DATA_DIR,
   defaultSamples: 2,
   sampleCounts: [300, 311, 296],
@@ -27,7 +28,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     dubias: {
       enabled: true,
       prefer: 'auto', // 'auto' | 'node' | 'python'
-      pythonPath: 'python3',
+      pythonPath: process.platform === 'win32' ? 'python' : 'python3',
     },
     localBaseline: {
       enabled: true,

@@ -1,5 +1,6 @@
 {
   "codexPath": null,
+  "codexHome": null,
   "defaultSamples": 3,
   "sampleCounts": [300, 311, 296],
   "defaultLanguages": ["en", "zh"],
@@ -13,8 +14,7 @@
   "backends": {
     "dubias": {
       "enabled": true,
-      "prefer": "auto",
-      "pythonPath": "python3"
+      "prefer": "auto"
     },
     "modeltrace": {
       "enabled": true,
